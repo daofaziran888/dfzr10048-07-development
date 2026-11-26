@@ -75,12 +75,41 @@
         <h3>登记{{ meta.entity }}</h3>
         <label v-for="field in meta.fields" :key="field" class="create-field">
           <span>{{ field }}</span>
-          <input v-model="createValues[field]" :data-testid="`create-${field}`" required />
+          <input v-model="createValues[field]" :data-testid="`create-${field}`" />
         </label>
         <div class="page-actions">
           <button class="btn" type="button" @click="showCreate = false">取消</button>
           <button class="btn primary" data-testid="submit-create" type="submit" :disabled="creating">
             {{ creating ? '提交中…' : '确认登记' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <div v-if="showAction" class="modal-backdrop" data-testid="action-modal">
+      <form class="modal" @submit.prevent="submitActionForm">
+        <h3>{{ actionPending?.action }} · {{ actionPending?.row[meta.fields[0]] ?? '' }}</h3>
+        <label v-for="field in actionFields" :key="field.key" class="create-field">
+          <span>{{ field.label }}</span>
+          <select
+            v-if="field.options?.length"
+            v-model="actionValues[field.key]"
+            :data-testid="`action-field-${field.key}`"
+          >
+            <option value="" disabled>请选择{{ field.label }}</option>
+            <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
+          </select>
+          <input
+            v-else
+            v-model="actionValues[field.key]"
+            :data-testid="`action-field-${field.key}`"
+            :placeholder="field.placeholder ?? ''"
+          />
+        </label>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="showAction = false">取消</button>
+          <button class="btn primary" data-testid="submit-action" type="submit" :disabled="acting">
+            {{ acting ? '提交中…' : '确认执行' }}
           </button>
         </div>
       </form>
@@ -101,9 +130,9 @@ import {
   downloadEntries,
   listEntries,
   moduleMeta,
-  runAction as applyAction,
+  runAction as applyActionRequest,
 } from '@/api/backend-service'
-import type { EntryRow } from '@/data/types'
+import type { ActionField, EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -115,6 +144,13 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const showAction = ref(false)
+const acting = ref(false)
+const actionPending = ref<{ action: string; row: EntryRow } | null>(null)
+const actionValues = ref<Record<string, string>>({})
+const actionFields = computed<ActionField[]>(
+  () => (actionPending.value ? meta.actionForms?.[actionPending.value.action] ?? [] : []),
+)
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -167,8 +203,34 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  const formFields = meta.actionForms?.[action]
+  if (formFields?.length) {
+    // 带参数的动作（如领用指定编码/采样率）先打开参数表单。
+    actionPending.value = { action, row }
+    actionValues.value = Object.fromEntries(formFields.map((field) => [field.key, '']))
+    showAction.value = true
+    return
+  }
+  await applyAction(action, row, {})
+}
+
+async function submitActionForm() {
+  if (!actionPending.value) return
+  acting.value = true
   try {
-    const result = await applyAction(meta.key, Number(row.id), action)
+    const { action, row } = actionPending.value
+    await applyAction(action, row, actionValues.value)
+    showAction.value = false
+    actionPending.value = null
+  } finally {
+    acting.value = false
+  }
+}
+
+async function applyAction(action: string, row: EntryRow, extra: Record<string, string>) {
+  errorMessage.value = ''
+  try {
+    const result = await applyActionRequest(meta.key, Number(row.id), action, extra)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {

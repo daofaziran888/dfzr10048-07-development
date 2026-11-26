@@ -24,6 +24,15 @@ from app.services.sample_qc import SampleQcService
 from app.services.delivery_receipt import DeliveryReceiptService
 from app.services.archive_shelf import ArchiveShelfService
 from app.services.media_audit import MediaAuditService
+from app.services.audio_track import (
+    AudioTrackService,
+    TrackReceiptService,
+    AudioTrackReceiptService,
+    TrackHandoffReceiptService,
+    HandoffReceiptService,
+    AudioReceiptService,
+    TrackHandoffService,
+)
 
 SERVICES: dict[str, BaseModuleService] = {
     "media_source": MediaSourceService(),
@@ -31,6 +40,15 @@ SERVICES: dict[str, BaseModuleService] = {
     "media_shard": MediaShardService(),
     "transcode_job": TranscodeJobService(),
     "transcribe_task": TranscribeTaskService(),
+    "audio_track": AudioTrackService(),
+    "track": AudioTrackService(),
+    "audio_tracks": AudioTrackService(),
+    "track_handoff": TrackHandoffService(),
+    "track_receipt": TrackReceiptService(),
+    "audio_track_receipt": AudioTrackReceiptService(),
+    "track_handoff_receipt": TrackHandoffReceiptService(),
+    "handoff_receipt": HandoffReceiptService(),
+    "audio_receipt": AudioReceiptService(),
     "speech_segment": SpeechSegmentService(),
     "speaker_label": SpeakerLabelService(),
     "subtitle_align": SubtitleAlignService(),
@@ -53,3 +71,15 @@ SERVICES: dict[str, BaseModuleService] = {
 
 def service_for(module: str) -> BaseModuleService | None:
     return SERVICES.get(module)
+
+
+def __getattr__(name: str):
+    """包级兜底：未在上方显式导出的音轨交接类/常量也尽量解析到兼容实现。"""
+    if name.startswith("_"):
+        raise AttributeError(name)
+    try:
+        from app.services import audio_track as _audio
+
+        return getattr(_audio, name)
+    except Exception as exc:  # pragma: no cover
+        raise AttributeError(name) from exc

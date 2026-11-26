@@ -8,6 +8,13 @@ export type EntryRow = {
   [field: string]: string | number | boolean
 }
 
+export type ActionField = {
+  key: string
+  label: string
+  placeholder?: string
+  options?: string[]
+}
+
 export type ModuleMeta = {
   key: string
   name: string
@@ -18,6 +25,8 @@ export type ModuleMeta = {
   actions: string[]
   actionTargets: Record<string, string>
   metrics: string[]
+  /** 需要额外参数的动作（如“领用音轨”要填编码与采样率）。 */
+  actionForms?: Record<string, ActionField[]>
 }
 
 export type PageResult = {
